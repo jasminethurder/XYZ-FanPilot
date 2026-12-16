@@ -15,7 +15,15 @@ Mac 风扇控制与温度监控工具：按你画的“温度 → 转速”曲�
 
 ## 安装
 
-需要 macOS 14 或更高版本。构建时还需要 Command Line Tools（`xcode-select --install`），不需要 Xcode。
+需要 macOS 14 或更高版本，支持 Apple 芯片和 Intel（Intel Mac 未实测）。
+
+### 下载安装
+
+从 [Releases](https://github.com/jasminethurder/XYZ-FanPilot/releases/latest) 下载 zip，解压后把 “XYZ FanPilot” 拖进“应用程序”文件夹。第一次打开会被系统拦下，处理方法见本节末尾。
+
+### 从源码构建
+
+需要 Command Line Tools（`xcode-select --install`），不需要 Xcode。
 
 ```bash
 git clone https://github.com/jasminethurder/XYZ-FanPilot.git
@@ -29,9 +37,11 @@ cd XYZ-FanPilot
 rm -rf "/Applications/XYZ FanPilot.app" && ditto "build/XYZ FanPilot.app" "/Applications/XYZ FanPilot.app"
 ```
 
+### 首次打开与升级
+
 **从旧版 FanPilot 升级**：先退出旧版，删除旧的 `FanPilot.app`，再装新版。设置和已安装的助手会继续使用，不用重新配置。
 
-应用使用本机临时签名，在自己电脑上构建的可以直接打开。拷到别的 Mac 上第一次打开会被系统拦下，这时打开“系统设置 → 隐私与安全性”，在页面下方点“仍要打开”即可。如果提示“已损坏”，在终端运行下面的命令后再打开：
+应用使用临时签名，没有经过 Apple 公证。在自己电脑上构建的可以直接打开；从 Releases 下载的、或拷到别的 Mac 上的，第一次打开会被系统拦下，这时打开“系统设置 → 隐私与安全性”，在页面下方点“仍要打开”即可。如果提示“已损坏”，在终端运行下面的命令后再打开：
 
 ```bash
 xattr -dr com.apple.quarantine "/Applications/XYZ FanPilot.app"
@@ -71,7 +81,11 @@ rm -rf ~/Library/Application\ Support/FanPilot
 
 ## 开发
 
-源码结构、省电设计和 Apple 芯片上的风扇控制细节见 [docs/DESIGN.md](docs/DESIGN.md)。几个常用的调试命令：
+源码结构、省电设计和 Apple 芯片上的风扇控制细节见 [docs/DESIGN.md](docs/DESIGN.md)。
+
+发布新版本：先改 `Resources/Info.plist` 里的版本号，再运行 `./scripts/build-app.sh universal` 生成同时支持 Apple 芯片和 Intel 的应用，用 `ditto -c -k --keepParent "build/XYZ FanPilot.app" XYZ-FanPilot-版本号-macOS-universal.zip` 打包，上传到 GitHub Releases。
+
+几个常用的调试命令：
 
 ```bash
 build/smctool fans                                                   # 风扇状态
