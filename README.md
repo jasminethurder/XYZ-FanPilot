@@ -1,3 +1,5 @@
+<sub>[← 返回 XYZ 全家桶](https://github.com/jasminethurder/XYZ-Suite)</sub>
+
 # XYZ FanPilot
 
 Mac 风扇控制与温度监控工具：按你画的“温度 → 转速”曲线控制风扇，常驻菜单栏，后台几乎不耗电。用 SwiftUI 原生编写，不依赖任何第三方库。
