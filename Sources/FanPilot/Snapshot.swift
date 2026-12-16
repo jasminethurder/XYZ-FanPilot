@@ -39,6 +39,10 @@ enum Snapshotter {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             capture(panel, to: dir.appendingPathComponent("menubar.png"))
             panel.orderOut(nil)
+            // The update window, when a check found a new version (e.g. with FANPILOT_UPDATE_FEED).
+            if let window = UpdateWindowController.shared.window, window.isVisible {
+                capture(window, to: dir.appendingPathComponent("update.png"))
+            }
             // Leave the app as it usually runs: menu bar only.
             model.setSurface(.mainWindow, visible: false)
             main?.close()

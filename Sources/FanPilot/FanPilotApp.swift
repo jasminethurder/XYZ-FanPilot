@@ -14,6 +14,11 @@ struct FanPilotApp: App {
                 .background(VisibilityReporter(surface: .mainWindow))
         }
         .defaultSize(width: 1200, height: 820)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…") { Task { await Updater.shared.check(userInitiated: true) } }
+            }
+        }
 
         MenuBarExtra {
             MenuBarPanel()
@@ -31,7 +36,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             AppModel.shared.start()
             Snapshotter.runIfRequested(model: AppModel.shared)
+            Updater.shared.start()
         }
+    }
+
+    /// 有下载好的更新时，在这里换成新版本（之后 applicationWillTerminate 照常把风扇交还 macOS）
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated { Updater.shared.performPendingInstall() ? .terminateNow : .terminateCancel }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

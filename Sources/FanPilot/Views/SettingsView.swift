@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @ViewState private var loginError: String?
+    @AppStorage(Updater.Key.autoCheck) private var autoCheckUpdates = true
 
     var body: some View {
         @Bindable var model = model
@@ -88,6 +89,18 @@ struct SettingsView: View {
                         }
                     }
                 if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
+            }
+
+            Section("软件更新") {
+                LabeledContent("当前版本", value: "\(Updater.currentVersion)（\(Updater.currentBuild)）")
+                Toggle("每天自动检查更新", isOn: $autoCheckUpdates)
+                HStack {
+                    Button("检查更新…") { Task { await Updater.shared.check(userInitiated: true) } }
+                    if let v = Updater.shared.pendingVersion {
+                        Button("XYZ FanPilot \(v) 可用") { UpdateWindowController.shared.show() }
+                            .buttonStyle(.link)
+                    }
+                }
             }
 
             Section("安全机制") {

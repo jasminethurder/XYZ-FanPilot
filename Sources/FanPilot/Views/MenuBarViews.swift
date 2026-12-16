@@ -90,6 +90,15 @@ struct MenuBarPanel: View {
                 .controlSize(.large)
             }
 
+            if let v = Updater.shared.pendingVersion {
+                Button {
+                    UpdateWindowController.shared.show()
+                } label: {
+                    Label("XYZ FanPilot \(v) 可用", systemImage: "arrow.down.circle")
+                        .frame(maxWidth: .infinity)
+                }
+            }
+
             HStack {
                 Button {
                     openWindow(id: "main")

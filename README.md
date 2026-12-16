@@ -12,6 +12,7 @@ Mac 风扇控制与温度监控工具：按你画的“温度 → 转速”曲�
 - **菜单栏**：显示温度和转速，展开面板可以一键切换预设。
 - **合盖与睡眠**：Mac 睡眠前、合上盖子时，把风扇交还 macOS；唤醒或开盖后自动恢复你的设置。
 - **省电**：窗口关闭后不再刷新界面，只读取控制风扇需要的几个传感器，后台 CPU 占用约 0.1–0.3%。
+- **自动更新**：每天检查一次 GitHub 上有没有新版本，有的话弹窗提示，菜单栏面板里也会显示。点“立即更新”就会下载、验证签名、替换并重新打开。也可以在“设置 → 软件更新”或菜单“XYZ FanPilot → 检查更新…”里手动检查。
 
 ## 安装
 
@@ -39,7 +40,7 @@ rm -rf "/Applications/XYZ FanPilot.app" && ditto "build/XYZ FanPilot.app" "/Appl
 
 ### 首次打开与升级
 
-**从旧版 FanPilot 升级**：先退出旧版，删除旧的 `FanPilot.app`，再装新版。设置和已安装的助手会继续使用，不用重新配置。
+**从旧版 FanPilot 升级**：先退出旧版，删除旧的 `FanPilot.app`，再装新版。设置和已安装的助手会继续使用，不用重新配置。1.1.0 及更早的版本没有自动更新，需要这样手动换一次，之后就可以在应用里一键更新。
 
 应用使用临时签名，没有经过 Apple 公证。在自己电脑上构建的可以直接打开；从 Releases 下载的、或拷到别的 Mac 上的，第一次打开会被系统拦下，这时打开“系统设置 → 隐私与安全性”，在页面下方点“仍要打开”即可。如果提示“已损坏”，在终端运行下面的命令后再打开：
 
@@ -83,7 +84,19 @@ rm -rf ~/Library/Application\ Support/FanPilot
 
 源码结构、省电设计和 Apple 芯片上的风扇控制细节见 [docs/DESIGN.md](docs/DESIGN.md)。
 
-发布新版本：先改 `Resources/Info.plist` 里的版本号，再运行 `./scripts/build-app.sh universal` 生成同时支持 Apple 芯片和 Intel 的应用，用 `ditto -c -k --keepParent "build/XYZ FanPilot.app" XYZ-FanPilot-版本号-macOS-universal.zip` 打包，上传到 GitHub Releases。
+### 发布新版本
+
+更新包用 Ed25519 签名，已安装的 XYZ FanPilot 只接受这把密钥签过的版本。
+
+```bash
+./scripts/release.sh --setup-key   # 只需一次：生成签名密钥，存进“钥匙串”，公钥写进 Info.plist
+./scripts/release.sh 1.3           # 发布 1.3：跑测试、改版本号、打包（Apple 芯片 + Intel 通用版）、签名、发布到 GitHub Releases
+./scripts/update-check.sh <空目录>  # 发布前可选：在本机实测一次一键更新（演示模式，不碰正在用的 XYZ FanPilot 和风扇）
+```
+
+签名密钥在“钥匙串访问”里，名称是 “FanPilot Update Signing”，请自行备份。如果密钥丢了，已经安装的版本就收不到后续更新。
+
+### 调试
 
 几个常用的调试命令：
 
