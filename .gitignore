@@ -1,0 +1,16 @@
+# SwiftPM / Xcode
+.build/
+.swiftpm/
+*.xcodeproj
+xcuserdata/
+DerivedData/
+
+# Build output (scripts/build-app.sh)
+build/
+dist/
+
+# Local backups of old releases
+backups/
+
+# macOS
+.DS_Store
