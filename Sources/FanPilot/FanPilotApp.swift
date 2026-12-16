@@ -76,6 +76,10 @@ struct ContentView: View {
             ToolbarItem(placement: .status) {
                 HelperToolbarChip()
             }
+            ToolbarItem(placement: .primaryAction) {
+                UpdateButton()
+                    .labelStyle(.titleAndIcon)
+            }
         }
     }
 }
@@ -105,6 +109,28 @@ struct SidebarFooter: View {
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.05)))
         .padding(10)
+    }
+}
+
+/// 一直显示的“检查更新”按钮（主窗口工具栏和菜单栏面板）：
+/// 有新版本时变成“x.y 可用”，点了打开更新窗口；否则立即检查一次
+struct UpdateButton: View {
+    var body: some View {
+        let updater = Updater.shared
+        Button {
+            if updater.pendingVersion != nil {
+                UpdateWindowController.shared.show()
+            } else {
+                Task { await updater.check(userInitiated: true) }
+            }
+        } label: {
+            if let v = updater.pendingVersion {
+                Label("\(v) 可用", systemImage: "arrow.down.circle.fill")
+            } else {
+                Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+            }
+        }
+        .help(updater.pendingVersion.map { "XYZ FanPilot \($0) 可用，点这里更新" } ?? "检查有没有新版本（当前 \(Updater.currentVersion)）")
     }
 }
 

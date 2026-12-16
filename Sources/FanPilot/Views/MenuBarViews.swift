@@ -107,7 +107,11 @@ struct MenuBarPanel: View {
                     Label("打开 XYZ FanPilot", systemImage: "macwindow")
                 }
                 Spacer()
+                if Updater.shared.pendingVersion == nil {
+                    UpdateButton()
+                }
                 Button("退出") { NSApp.terminate(nil) }
+                    .padding(.leading, 6)
             }
             .buttonStyle(.borderless)
         }
