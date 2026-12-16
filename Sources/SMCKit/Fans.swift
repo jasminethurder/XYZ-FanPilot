@@ -60,6 +60,18 @@ public struct FanReader {
 
     public func fanCount() -> Int { Int(smc.readDouble("FNum") ?? 0) }
 
+    /// The raw mode fields of fan `i` for the helper log, e.g. "F0Md=3 Ftst=1".
+    public func modeDiagnostics(_ i: Int) -> String {
+        var keys: [String] = []
+        if let key = fanModeKey(i, smc: smc) { keys.append(key) }
+        keys += ["Ftst", "FS! "].filter { smc.hasKey($0) }
+        guard !keys.isEmpty else { return "no fan mode keys" }
+        return keys.map { key in
+            let value = smc.readDouble(key).map { String(Int($0)) } ?? "?"
+            return "\(key.trimmingCharacters(in: .whitespaces))=\(value)"
+        }.joined(separator: " ")
+    }
+
     public func mode(of i: Int) -> FanMode {
         if let key = fanModeKey(i, smc: smc) {
             return smc.readDouble(key) == 1 ? .manual : .auto
@@ -169,6 +181,14 @@ public struct FanWriter {
 }
 
 public extension Error {
+    /// The SMC accepted a manual-mode write, but the fan is not in manual mode (yet). On Apple Silicon Macs
+    /// with the `Ftst` unlock (tested: M4) this is normal for a few seconds after unlocking, while macOS
+    /// hands the fans over; the write has to be repeated until it takes effect.
+    var isManualModeNotApplied: Bool {
+        if let e = self as? FanControlError, case .manualModeNotApplied = e { return true }
+        return false
+    }
+
     /// SMC result 0x82: the SMC refused the command for now. Seen on Apple Silicon for a few seconds
     /// after `Ftst` is set, while thermalmonitord hands the fans over.
     var isTransientSMCRefusal: Bool {

@@ -3,7 +3,7 @@ import Foundation
 /// Shared between the app and the privileged helper.
 public enum HelperConstants {
     public static let label = "com.fanpilot.helper"
-    public static let version = "1.2.0"
+    public static let version = "1.2.1"
     public static let socketPath = "/var/run/com.fanpilot.helper.sock"
     public static let installedBinary = "/Library/PrivilegedHelperTools/com.fanpilot.helper"
     public static let launchdPlist = "/Library/LaunchDaemons/com.fanpilot.helper.plist"

@@ -55,7 +55,15 @@ let fanCount = reader.fanCount()
 /// Hardware limits never change at runtime: read once instead of on every tick.
 let fanLimits = (0..<fanCount).map { reader.limits($0) }
 let criticalSensors = SensorCatalog(smc: smc).sensors.filter { $0.group == .cpu || $0.group == .gpu }.map(\.key)
-log("started v\(HelperConstants.version): \(fanCount) fan(s), \(criticalSensors.count) CPU/GPU sensors, allowed uids \(allowedUIDs.sorted())")
+let machineModel: String = {
+    var size = 0
+    guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 0 else { return "unknown Mac" }
+    var buffer = [CChar](repeating: 0, count: size)
+    guard sysctlbyname("hw.model", &buffer, &size, nil, 0) == 0 else { return "unknown Mac" }
+    return String(cString: buffer)
+}()
+log("started v\(HelperConstants.version) on \(machineModel): \(fanCount) fan(s), \(criticalSensors.count) CPU/GPU sensors, "
+    + "\(fanCount > 0 ? reader.modeDiagnostics(0) : "no fans"), allowed uids \(allowedUIDs.sorted())")
 
 // MARK: - Server
 
@@ -84,6 +92,10 @@ final class Server {
     private static let failsafeEvery = 3
     /// Ticks between re-checks of a fan that already reached its target.
     private static let verifyEvery = 3
+    /// How long a manual-mode write may be accepted without taking effect before the takeover fails.
+    /// Macs with the `Ftst` unlock need a few seconds until macOS hands the fans over (3–10 s on M4).
+    private static let handoverTimeout: TimeInterval = 20
+    private static let directModeTimeout: TimeInterval = 5
 
     let queue = DispatchQueue(label: "com.fanpilot.helper")
     private var listenFD: Int32 = -1
@@ -101,6 +113,8 @@ final class Server {
     private var pendingTargets: [Int: PendingTarget] = [:]
     /// fan index -> target the SMC was last seen running at (skips re-reading it every second)
     private var confirmed: [Int: Double] = [:]
+    /// fan index -> uptime until which a not-yet-applied manual-mode write keeps being retried
+    private var handoverDeadline: [Int: TimeInterval] = [:]
     private var failsafe = false
     /// After a release on Apple Silicon: until this time, make sure `Ftst` really went back to 0.
     private var releaseVerifyUntil: Date?
@@ -279,7 +293,7 @@ final class Server {
                 log("fan \(fan) taken over by fd \(session.fd)")
                 pendingTargets.removeValue(forKey: fan)
             }
-            if owner.isEmpty { log("taking control (fan \(fan) -> \(Int(rpm)) rpm)") }
+            if owner.isEmpty { log("taking control (fan \(fan) -> \(Int(rpm)) rpm; \(reader.modeDiagnostics(fan)))") }
             owner[fan] = session.fd
             requested[fan] = rpm
             releaseVerifyUntil = nil
@@ -305,11 +319,30 @@ final class Server {
 
     private func failTarget(_ fan: Int, message: String) {
         pendingTargets.removeValue(forKey: fan)
+        handoverDeadline.removeValue(forKey: fan)
         log(message)
         guard let fd = owner[fan] else { return }
         let releaseError = release(fan)
         let detail = releaseError.map { "。恢复系统控制失败：\($0)" } ?? ""
         sessions[fd]?.targetErrors[fan] = message + detail
+    }
+
+    /// A manual-mode write the SMC accepted without applying it. Keeps retrying on later ticks until the
+    /// fan's handover deadline; on `Ftst` Macs macOS needs a few seconds to let go of the fans, and until
+    /// then a write can be accepted without effect instead of being refused with 0x82.
+    private func awaitingHandover(_ fan: Int, _ error: Error, now: TimeInterval) -> Bool {
+        guard error.isManualModeNotApplied else { return false }
+        if let deadline = handoverDeadline[fan] { return now < deadline }
+        let timeout = writer.needsTestUnlock ? Self.handoverTimeout : Self.directModeTimeout
+        handoverDeadline[fan] = now + timeout
+        log("fan \(fan): manual mode not applied yet, retrying for up to \(Int(timeout)) s (\(reader.modeDiagnostics(fan)))")
+        return true
+    }
+
+    private func failureMessage(_ fan: Int, _ error: Error) -> String {
+        guard error.isManualModeNotApplied else { return "风扇 \(fan + 1)：\(error)" }
+        log("fan \(fan): gave up waiting for manual mode (\(reader.modeDiagnostics(fan)))")
+        return "风扇 \(fan + 1) 未切换到手动模式：macOS 一直没有交出风扇控制。切到系统自动后可重试"
     }
 
     /// Fan state without the hardware limits (cached in `fanLimits`): three SMC reads instead of five.
@@ -329,9 +362,9 @@ final class Server {
                 } else if now >= pending.retryAt {
                     pending.retryAt = now + 2
                     pendingTargets[fan] = pending
-                    do { try writer.setTarget(fan, rpm: pending.rpm) }
-                    catch where error.isTransientSMCRefusal { }
-                    catch { failTarget(fan, message: "风扇 \(fan + 1)：\(error)") }
+                    do { try writer.setTarget(fan, rpm: pending.rpm); handoverDeadline.removeValue(forKey: fan) }
+                    catch where error.isTransientSMCRefusal || awaitingHandover(fan, error, now: now) { }
+                    catch { failTarget(fan, message: failureMessage(fan, error)) }
                 }
                 return
             }
@@ -346,11 +379,14 @@ final class Server {
         confirmed.removeValue(forKey: fan)
         do {
             let sentRPM = try writer.setTarget(fan, rpm: target)
-            pendingTargets[fan] = PendingTarget(rpm: sentRPM, deadline: now + 8, retryAt: now + 2)
-        } catch where error.isTransientSMCRefusal {
-            // Older firmware can temporarily refuse writes during handover.
+            handoverDeadline.removeValue(forKey: fan)
+            // On `Ftst` Macs macOS may still reset the mode once during the handover; allow for the retries.
+            let settle: TimeInterval = writer.needsTestUnlock ? Self.handoverTimeout : 8
+            pendingTargets[fan] = PendingTarget(rpm: sentRPM, deadline: now + settle, retryAt: now + 2)
+        } catch where error.isTransientSMCRefusal || awaitingHandover(fan, error, now: now) {
+            // Refused (0x82) or accepted without effect while macOS hands the fans over: retry next tick.
         } catch {
-            failTarget(fan, message: "风扇 \(fan + 1)：\(error)")
+            failTarget(fan, message: failureMessage(fan, error))
         }
     }
 
@@ -365,6 +401,7 @@ final class Server {
         requested.removeValue(forKey: fan)
         pendingTargets.removeValue(forKey: fan)
         confirmed.removeValue(forKey: fan)
+        handoverDeadline.removeValue(forKey: fan)
         guard wasOwned || force else { return nil }
 
         if writer.needsTestUnlock {

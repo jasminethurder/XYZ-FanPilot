@@ -225,7 +225,7 @@ struct StatusBanners: View {
             }
             if case .outdated(let installed) = model.helperStatus {
                 Banner(symbol: "arrow.triangle.2.circlepath", color: .accentColor, title: "风扇控制助手可以更新",
-                       message: "已安装 v\(installed)，新版 v\(HelperConstants.version) 会在 Mac 睡眠前确认风扇已交还系统，并减少传感器读取。更新需要输入一次管理员密码。") {
+                       message: "已安装 v\(installed)，新版 v\(HelperConstants.version) 修复了 M4 等 Apple 芯片 Mac 上风扇切换不到手动模式的问题。更新需要输入一次管理员密码。") {
                     Button(model.helperBusy ? "正在更新…" : "更新助手") { model.installHelper() }
                         .disabled(model.helperBusy)
                 }
