@@ -59,7 +59,8 @@ NEW="$WORK/new/$APP_NAME"
 mkdir -p "$NEW/Contents/MacOS"
 cat > "$WORK/new/stub.c" <<EOF
 #include <stdio.h>
-int main(void) { FILE *f = fopen("$OUT/relaunched.txt", "a"); if (!f) return 1; fputs("new version opened\n", f); fclose(f); return 0; }
+#include <stdlib.h>
+int main(void) { FILE *f = fopen("$OUT/relaunched.txt", "a"); if (!f) return 1; fputs(getenv("FANPILOT_UPDATE_FEED") ? "new version opened with FANPILOT_UPDATE_FEED\n" : "new version opened\n", f); fclose(f); return 0; }
 EOF
 clang -O2 -o "$NEW/Contents/MacOS/FanPilot" "$WORK/new/stub.c" || fail "编译空壳应用失败"
 cat > "$NEW/Contents/Info.plist" <<EOF
@@ -109,6 +110,7 @@ for _ in $(seq 1 120); do [ -s "$OUT/relaunched.txt" ] && break; sleep 0.5; done
 kill -0 "$APP_PID" 2>/dev/null && fail "旧版本没有退出"
 APP_PID=""
 [ "$(installed_version)" = "99.0" ] || fail "装好的版本是 $(installed_version)，不是 99.0"
+grep -q "FANPILOT_UPDATE_FEED" "$OUT/relaunched.txt" && fail "新版本打开时还带着调试用的更新地址"
 grep -q "GET /update.json" "$OUT/server.log" && grep -q "GET /XYZ-FanPilot.zip" "$OUT/server.log" || fail "没有从假发布页下载"
 echo "  ✓ 下载、验签、替换、退出并打开新版本"
 

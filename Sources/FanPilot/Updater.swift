@@ -321,6 +321,11 @@ final class Updater {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", script, app.path]
+        // open 会把环境变量带给新打开的应用；调试用的更新地址不能留给新版本
+        var env = ProcessInfo.processInfo.environment
+        env["FANPILOT_UPDATE_FEED"] = nil
+        env["FANPILOT_UPDATE_AUTOINSTALL"] = nil
+        p.environment = env
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
